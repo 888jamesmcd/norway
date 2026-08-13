@@ -7,10 +7,10 @@
 <title>Norway Trip</title>
 <!--
   NORWAY TRIP — v3 (11 Jul 2026). Single self-contained file.
-  This build expands the LEARN tab: dashboard + 5 Stage 1 modules + Learn/Practise/Test.
+  This build expands the LEARN tab: dashboard + Stage 1 modules + Learn/Sentences/Worksheet.
   Home / Trip / Chat unchanged from v2.
   grep: [CSS] [FONTS] [HTML] [JS-STORE] [JS-STATE] [JS-CONTENT] [JS-ROUTER]
-        [JS-HOME] [JS-LEARN] [JS-TEST] [JS-TRIP] [JS-CHAT] [JS-AUDIO] [JS-BOOT]
+        [JS-HOME] [JS-LEARN] [JS-SENT] [JS-TRIP] [JS-CHAT] [JS-AUDIO] [JS-BOOT]
 -->
 <style>
 /* [FONTS] */
@@ -82,9 +82,16 @@ h2.big{font-family:var(--displayB);text-transform:uppercase;font-size:34px;line-
 .mod-actions{display:flex;gap:14px;}
 .mod-actions button{flex:1;font-family:var(--displayB);text-transform:uppercase;font-size:16px;color:#fff;background:transparent;border:1.5px solid var(--line);border-radius:16px;padding:16px 8px;cursor:pointer;}
 .mod-actions button.primary{background:var(--red);border-color:var(--red);}
-.test-opt{display:block;width:100%;text-align:left;font-family:var(--body);font-size:18px;color:#fff;background:rgba(255,255,255,.05);border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;cursor:pointer;}
-.test-opt.correct{background:rgba(40,160,90,.28);border-color:#2ea56a;}
-.test-opt.wrong{background:rgba(186,12,47,.28);border-color:var(--red);}
+.step-list{display:flex;flex-direction:column;gap:8px;}
+.step-list .btn{width:100%;text-align:center;}
+.sent-q{font-family:var(--body);font-size:18px;margin:8px 0 14px;}
+.sent-box{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:4px 0 14px;}
+.sent-w{font-family:var(--body);font-size:22px;color:#fff;background:rgba(255,255,255,.06);border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;cursor:pointer;}
+.sent-w.good{background:rgba(40,160,90,.28);border-color:#2ea56a;}
+.sent-w.bad{background:rgba(186,12,47,.28);border-color:var(--red);}
+.sent-w:disabled{cursor:default;}
+.sent-hear{display:flex;justify-content:center;margin-bottom:14px;}
+.sent-en{font-family:var(--body);text-align:center;font-size:18px;color:var(--muted);margin:0 0 16px;}
 .ws-row{margin-bottom:15px;}
 .ws-q{font-family:var(--body);font-size:17px;margin-bottom:6px;}
 .ws-n{color:var(--muted);}
@@ -190,19 +197,19 @@ input[type="text"]::placeholder,textarea::placeholder{color:rgba(255,255,255,.38
 
 <script>
 /* [JS-STORE] */
-const ROOT_KEY='nw_state_v5';
+const ROOT_KEY='nw_state_v6';
 const Store={load(){try{const r=localStorage.getItem(ROOT_KEY);return r?JSON.parse(r):null;}catch(e){return null;}},save(o){try{localStorage.setItem(ROOT_KEY,JSON.stringify(o));}catch(e){}}};
 let _t=null;function saveState(){state.meta.updatedAt=Date.now();clearTimeout(_t);_t=setTimeout(()=>Store.save(state),200);}
 
 /* [JS-STATE] */
 function defaultState(){
   return {
-    version:5,
+    version:6,
     ui:{tab:'home', learn:{view:'dash', current:'alphabet', mode:'learn'}, trip:{openAdd:null, addType:'activity'}},
     meta:{tripStart:'2026-10-02',party:'solo',
       reminder:'You are doing this to look forward to a more peaceful life, a life that feels a little bigger than the one you have now.',
       updatedAt:0},
-    learn:{ norwegian:{ progress:{} } },   // progress[moduleId] = {idx, best}
+    learn:{ norwegian:{ progress:{} } },   // progress[moduleId] = {idx, best (worksheet %), sbest (sentences %)}
     trip:{ items:[], seq:1 },   // items = {id, leg, type, title, date, date2?, time?, notes}
     chatMsgs:[]
   };
@@ -216,7 +223,7 @@ function mergeDefaults(base,saved){
   return out;
 }
 let state=defaultState();
-function P(id){const pr=state.learn.norwegian.progress;if(!pr[id])pr[id]={idx:0,best:0};return pr[id];}
+function P(id){const pr=state.learn.norwegian.progress;if(!pr[id])pr[id]={idx:0,best:0,sbest:0};return pr[id];}
 
 /* [JS-CONTENT] verified Stage 1 content. Audio is the pronunciation reference. */
 const ALPHA=[
@@ -282,6 +289,79 @@ const MODULES=[
 ];
 function curMod(){return MODULES.find(m=>m.id===state.ui.learn.current)||MODULES[0];}
 
+/* Sentence recognition: one or two words you have already learnt, hidden in a real
+   sentence. S(norwegian, english, what-to-tap, ...target words). Targets must appear
+   as whole words in the sentence (punctuation and case are ignored) and must be the
+   only word in that sentence which fits the question. */
+const S=(no,en,q,...t)=>({no,en,q,t});
+const SENTENCES={
+ alphabet:[
+  S('Jeg har en rød bil.','I have a red car.','the word that contains Ø','rød'),
+  S('Han har en liten båt.','He has a little boat.','the word that contains Å','båt'),
+  S('Det er godt å være her.','It is good to be here.','the word that contains Æ','være'),
+  S('Hun spiser fisk til middag.','She eats fish for dinner.','the word that begins with F','fisk'),
+  S('Kaffe er godt om morgenen.','Coffee is good in the morning.','the word that begins with K','kaffe'),
+  S('Vi bor i en liten by.','We live in a small town.','the word that contains Y','by')],
+ greetings:[
+  S('Hei, og velkommen til Norge!','Hi, and welcome to Norway!','the word that means “welcome”','velkommen'),
+  S('God morgen! Hvordan går det?','Good morning! How is it going?','the two words that mean “good” and “morning”','god','morgen'),
+  S('Tusen takk for maten.','Thank you very much for the food.','the word that means “thanks”','takk'),
+  S('Unnskyld, hvor er toalettet?','Excuse me, where is the toilet?','the word that means “excuse me”','unnskyld'),
+  S('Nei takk, kanskje senere.','No thanks, maybe later.','the two words that mean “no” and “maybe”','nei','kanskje'),
+  S('God kveld og god natt.','Good evening and good night.','the two words that mean “evening” and “night”','kveld','natt'),
+  S('Beklager, jeg er sen.','Sorry, I am late.','the word that means “sorry”','beklager')],
+ meyou:[
+  S('Jeg heter James.','My name is James.','the word that means “am called”','heter'),
+  S('Hun snakker norsk og engelsk.','She speaks Norwegian and English.','the word that means “speaks”','snakker'),
+  S('Vi bor i Bergen.','We live in Bergen.','the two words that mean “we” and “live”','vi','bor'),
+  S('Jeg forstår ikke.','I do not understand.','the two words that mean “understand” and “not”','forstår','ikke'),
+  S('Han er fra Norge.','He is from Norway.','the two words that mean “he” and “from”','han','fra'),
+  S('Liker du fisk?','Do you like fish?','the two words that mean “like” and “you”','liker','du'),
+  S('Dere har en fin hund.','You (plural) have a nice dog.','the two words that mean “you (plural)” and “have”','dere','har')],
+ numbers:[
+  S('Vi kommer på lørdag.','We are coming on Saturday.','the word that means “Saturday”','lørdag'),
+  S('Det koster tre hundre kroner.','It costs three hundred kroner.','the word that means “three”','tre'),
+  S('Det er for dyrt for meg.','It is too expensive for me.','the word that means “expensive”','dyrt'),
+  S('Toget går klokka ti.','The train goes at ten.','the word that means “ten”','ti'),
+  S('Jeg har lite penger.','I have little money.','the word that means “money”','penger'),
+  S('Søndag er en fin dag.','Sunday is a nice day.','the two words that mean “Sunday” and “day”','søndag','dag'),
+  S('Det er billig her.','It is cheap here.','the word that means “cheap”','billig')],
+ questions:[
+  S('Hvor er stasjonen?','Where is the station?','the word that means “where”','hvor'),
+  S('Hva heter du?','What is your name?','the word that means “what”','hva'),
+  S('Når går toget?','When does the train go?','the word that means “when”','når'),
+  S('Hvem er hun?','Who is she?','the word that means “who”','hvem'),
+  S('Hvordan går det?','How is it going?','the word that means “how”','hvordan'),
+  S('Hvilken buss går til byen?','Which bus goes to town?','the word that means “which”','hvilken'),
+  S('Hvorfor er det så dyrt?','Why is it so expensive?','the word that means “why”','hvorfor')],
+ food:[
+  S('Kan jeg få et glass vann?','Can I have a glass of water?','the word that means “water”','vann'),
+  S('Vi spiser brød og ost til frokost.','We eat bread and cheese for breakfast.','the two words that mean “bread” and “cheese”','brød','ost'),
+  S('Jeg vil gjerne ha en kopp kaffe.','I would like a cup of coffee.','the word that means “coffee”','kaffe'),
+  S('Vi spiser fisk til middag.','We eat fish for dinner.','the two words that mean “fish” and “dinner”','fisk','middag'),
+  S('Har dere øl og vin?','Do you have beer and wine?','the two words that mean “beer” and “wine”','øl','vin'),
+  S('Jeg spiser ikke kjøtt.','I do not eat meat.','the word that means “meat”','kjøtt'),
+  S('Frukt og grønnsaker er sunt.','Fruit and vegetables are healthy.','the two words that mean “fruit” and “vegetables”','frukt','grønnsaker')],
+ travel:[
+  S('En billett til Oslo, takk.','One ticket to Oslo, please.','the word that means “ticket”','billett'),
+  S('Går det en buss til flyplassen?','Is there a bus to the airport?','the word that means “bus”','buss'),
+  S('Ta til venstre her.','Turn left here.','the two words that mean “left” and “here”','venstre','her'),
+  S('Er det langt til stasjonen?','Is it far to the station?','the word that means “far”','langt'),
+  S('Vi tar en båt over fjorden.','We are taking a boat across the fjord.','the word that means “boat”','båt'),
+  S('Hotellet er nær stasjonen.','The hotel is near the station.','the word that means “near”','nær'),
+  S('Jeg tar toget til Bergen.','I am taking the train to Bergen.','the word that means “the train”','toget'),
+  S('Inngangen er på høyre side.','The entrance is on the right side.','the word that means “right”','høyre')],
+ weather:[
+  S('Det er kaldt ute i dag.','It is cold outside today.','the word that means “cold”','kaldt'),
+  S('Det er mye regn i Bergen.','There is a lot of rain in Bergen.','the word that means “rain”','regn'),
+  S('Vi har sol og vind i dag.','We have sun and wind today.','the two words that mean “sun” and “wind”','sol','vind'),
+  S('Det kommer snø i november.','Snow is coming in November.','the word that means “snow”','snø'),
+  S('Toget går om ti minutter.','The train goes in ten minutes.','the word that means “minutes”','minutter'),
+  S('Vi blir her en uke.','We are staying here a week.','the word that means “week”','uke'),
+  S('Hvordan er været i morgen?','How is the weather tomorrow?','the word that means “the weather”','været'),
+  S('Kan vi dra nå?','Can we go now?','the word that means “now”','nå')]
+};
+
 const LEGS=[
  {id:'scotland',name:'Scotland',start:'2026-10-02',end:'2026-10-05'},
  {id:'finland',name:'Finland',start:'2026-10-06',end:'2026-10-08'},
@@ -337,7 +417,7 @@ function root(){return document.getElementById('learn-root');}
 
 function renderLearn(){
   const v=state.ui.learn.view;
-  if(v==='test')return renderTest();
+  if(v==='sent')return renderSent();
   if(v==='module')return state.ui.learn.mode==='practise'?renderPractise():renderModule();
   return renderDash();
 }
@@ -359,11 +439,15 @@ function renderDash(){
          <div class="t-serif" style="margin-bottom:6px">${cur.title}</div>
          ${p.best>=100?'<span class="badge">✓ Mastered</span>':''}
        </div>
-       <div class="progress-label">${Math.min(p.idx+1,cur.items.length)} of ${cur.items.length} ${unit}${p.best?` · best exam ${p.best}%`:''}</div>
+       <div class="progress-label">${Math.min(p.idx+1,cur.items.length)} of ${cur.items.length} ${unit}${p.sbest?` · sentences ${p.sbest}%`:''}${p.best?` · worksheet ${p.best}%`:''}</div>
        <div class="bar" style="margin:6px 0 14px"><i style="width:${prog}%"></i></div>
-       <div class="row2"><button class="btn" onclick="studyNow()">Study now</button><button class="btn ghost" onclick="startTestView()">Do exam</button></div>
+       <div class="step-list">
+         <button class="btn" onclick="studyNow()">1 · Study the words</button>
+         <button class="btn ghost" onclick="startSentences()">2 · Spot them in sentences</button>
+         <button class="btn ghost" onclick="startPractise()">3 · Worksheet</button>
+       </div>
      </div>
-     <div class="label muted" style="margin:6px 0 8px">All modules — ticked off at 100% on the exam:</div>
+     <div class="label muted" style="margin:6px 0 8px">All modules — ticked off at 100% on the worksheet:</div>
      <div class="mod-list">${list}</div>
      <div class="sec-h" style="margin-top:22px">Culture</div>
      <div class="card"><div class="t-serif" style="margin-bottom:4px">Trains in Norway</div>
@@ -445,9 +529,8 @@ function hearCurrent(){const mod=curMod();const{item}=currentItem(mod);speak(mod
 function hearExample(){const{item}=currentItem(curMod());if(item.ex)speak(item.ex.no);}
 
 function flowStrip(mode){
-  const learn=`<span class="${mode==='learn'?'on':'off'}" style="cursor:pointer" onclick="setMode('learn')">Learn</span>`;
-  const prac=`<span class="${mode==='practise'?'on':'off'}" style="cursor:pointer" onclick="startPractise()">Practise</span>`;
-  return `${learn} · ${prac} · <span class="off" style="cursor:pointer" onclick="startTestView()">Test</span>`;
+  const step=(id,label,fn)=>`<span class="${mode===id?'on':'off'}" style="cursor:pointer" onclick="${fn}">${label}</span>`;
+  return `${step('learn','Learn',"setMode('learn')")} · ${step('sent','Sentences','startSentences()')} · ${step('practise','Worksheet','startPractise()')}`;
 }
 function renderModule(){
   const mod=curMod();const{item,n,tot}=currentItem(mod);const mode=state.ui.learn.mode;
@@ -471,46 +554,64 @@ function renderModule(){
    </div>`;
 }
 
-/* [JS-TEST] simple multiple-choice recall */
-let TEST=null;
-function startTestView(){const mod=curMod();TEST={mod,qs:buildTest(mod),i:0,score:0,answered:false,done:false};state.ui.learn.view='test';saveState();renderTest();}
-function buildTest(mod){
-  const pool=mod.items.slice();
-  return shuffle(pool.slice()).map(it=>{
-    let prompt,correct,others,speakTxt;
-    if(mod.kind==='alphabet'){prompt=it.u;correct=it.s;speakTxt=it.u;others=pool.filter(x=>x.s!==it.s).map(x=>x.s);}
-    else{prompt=it.no;correct=it.en;speakTxt=it.no;others=pool.filter(x=>x.en!==it.en).map(x=>x.en);}
-    const options=shuffle([correct,...shuffle(others).slice(0,3)]);
-    return {prompt,correct,options,speak:speakTxt};
-  });
+/* [JS-SENT] sentence recognition — tap the word(s) you know inside a real sentence */
+let SENT=null;
+const SENT_LEN=6;   // sentences per run
+function stripPunct(s){return (''+s).toLowerCase().replace(/[.,!?;:«»"“”]/g,'');}
+function buildSentQ(s){
+  const toks=s.no.split(/\s+/).map(w=>({w,k:stripPunct(w)}));
+  const keys=toks.map(t=>t.k);
+  const t=s.t.map(stripPunct).filter(x=>keys.indexOf(x)>=0);
+  return {no:s.no,en:s.en,q:s.q,t,toks,found:[],wrong:[],miss:false};
 }
-function renderTest(){
-  const T=TEST;if(!T){toDash();return;}
+function startSentences(){
+  const mod=curMod();
+  const qs=shuffle((SENTENCES[mod.id]||[]).slice()).map(buildSentQ).filter(q=>q.t.length).slice(0,SENT_LEN);
+  if(!qs.length){toDash();return;}
+  SENT={mod,qs,i:0,score:0,done:false};
+  state.ui.learn.view='sent';saveState();renderSent();
+}
+function renderSent(){
+  const T=SENT;if(!T){toDash();return;}
   if(T.done){const p=P(T.mod.id);const pct=Math.round(T.score/T.qs.length*100);
     root().innerHTML=`<button class="backlink" onclick="toDash()">‹ Dashboard</button>
      <div class="card" style="text-align:center"><div class="mod-h">${T.mod.title}</div>
-       <div class="desc" style="margin:8px 0 0">You scored</div>
+       <div class="desc" style="margin:8px 0 0">You spotted</div>
        <div class="letter" style="font-size:84px;margin:6px 0">${T.score}/${T.qs.length}</div>
-       <div class="muted" style="margin:0 0 18px">${pct}%${p.best?` · best ${p.best}%`:''}</div>
-       <div class="mod-actions"><button onclick="startTestView()">Try again</button><button class="primary" onclick="toDash()">Done</button></div></div>`;
+       <div class="muted" style="margin:0 0 18px">${pct}%${p.sbest?` · best ${p.sbest}%`:''}</div>
+       <div class="mod-actions"><button onclick="startSentences()">Try again</button><button class="primary" onclick="startPractise()">Worksheet ›</button></div></div>`;
     return;}
-  const q=T.qs[T.i];
+  const q=T.qs[T.i];const solved=q.found.length>=q.t.length;
+  const words=q.toks.map((tk,i)=>{
+    const hit=q.found.indexOf(i)>=0,bad=q.wrong.indexOf(i)>=0;
+    return `<button class="sent-w${hit?' good':''}${bad?' bad':''}"${(solved||hit||bad)?' disabled':''} onclick="tapWord(${i})">${tk.w}</button>`;
+  }).join('');
+  const label=(T.i+1<T.qs.length)?'Next sentence':'See score';
   root().innerHTML=`<button class="backlink" onclick="toDash()">‹ Dashboard</button>
-   <div class="card"><div class="flow"><span class="off">Learn</span> · <span class="off">Practise</span> · <span class="on">Test</span></div>
-     <div class="mod-h">${T.mod.title}</div><div class="progress-label">Question ${T.i+1} of ${T.qs.length}</div>
-     <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0">
-       <div class="letter" style="font-size:${wordSize(q.prompt)}px;margin:0">${q.prompt}</div>
-       <button class="mini-hear" aria-label="Hear" onclick="speak(TEST.qs[TEST.i].speak)">${SPK}</button></div>
-     <div id="opts">${q.options.map((o,i)=>`<button class="test-opt" onclick="answerTest(${i})">${o}</button>`).join('')}</div></div>`;
+   <div class="card"><div class="flow">${flowStrip('sent')}</div><div class="mod-h">${T.mod.title}</div>
+     <div class="progress-label">Sentence ${T.i+1} of ${T.qs.length}</div>
+     <div class="sent-q">Tap ${q.q}.</div>
+     <div class="sent-box">${words}</div>
+     <div class="sent-hear"><button class="mini-hear" aria-label="Hear the sentence" onclick="speak(SENT.qs[SENT.i].no)">${SPK}</button></div>
+     ${solved?`<div class="sent-en">${q.en}</div><button class="btn" style="width:100%" onclick="nextSent()">${label}</button>`:''}
+   </div>`;
 }
-function answerTest(i){
-  const T=TEST;if(T.answered)return;T.answered=true;const q=T.qs[T.i];
-  if(q.options[i]===q.correct)T.score++;
-  document.querySelectorAll('#opts .test-opt').forEach((b,bi)=>{if(q.options[bi]===q.correct)b.classList.add('correct');else if(bi===i)b.classList.add('wrong');b.disabled=true;});
-  const label=(T.i+1<T.qs.length)?'Next':'See score';
-  document.getElementById('opts').insertAdjacentHTML('beforeend',`<button class="btn" style="margin-top:12px;width:100%" onclick="nextTest()">${label}</button>`);
+function tapWord(i){
+  const T=SENT;if(!T)return;const q=T.qs[T.i];
+  if(q.found.length>=q.t.length)return;
+  if(q.found.indexOf(i)>=0||q.wrong.indexOf(i)>=0)return;
+  const k=q.toks[i].k;
+  if(q.t.indexOf(k)>=0&&!q.found.some(j=>q.toks[j].k===k)){
+    q.found.push(i);
+    if(q.found.length>=q.t.length&&!q.miss)T.score++;
+  }else{q.wrong.push(i);q.miss=true;}
+  renderSent();
 }
-function nextTest(){const T=TEST;T.i++;T.answered=false;if(T.i>=T.qs.length){T.done=true;const p=P(T.mod.id);const pct=Math.round(T.score/T.qs.length*100);if(pct>(p.best||0)){p.best=pct;saveState();}}renderTest();}
+function nextSent(){
+  const T=SENT;T.i++;
+  if(T.i>=T.qs.length){T.done=true;const p=P(T.mod.id);const pct=Math.round(T.score/T.qs.length*100);if(pct>(p.sbest||0)){p.sbest=pct;saveState();}}
+  renderSent();
+}
 
 /* [JS-TRIP] */
 function fmtDay(iso){if(!iso)return '';const d=new Date(iso+'T00:00:00');return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});}
