@@ -14,9 +14,12 @@
 -->
 <style>
 /* [FONTS] */
-@font-face{font-family:'Seasons';src:url('fonts/the-seasons.otf') format('opentype');font-weight:400;font-display:swap;}
-@font-face{font-family:'SeasonsB';src:url('fonts/the-seasons-bold.otf') format('opentype');font-weight:700;font-display:swap;}
-@font-face{font-family:'MinionBody';src:url('fonts/minion.otf') format('opentype');font-weight:400;font-display:swap;}
+/* Flat paths — every asset sits next to index.html in the repo root. The font
+   filenames are misleading: seasons.otf = The Seasons Regular, centuryold.otf =
+   The Seasons Bold, poppins.otf = Minion Pro. */
+@font-face{font-family:'Seasons';src:url('seasons.otf') format('opentype');font-weight:400;font-display:swap;}
+@font-face{font-family:'SeasonsB';src:url('centuryold.otf') format('opentype');font-weight:700;font-display:swap;}
+@font-face{font-family:'MinionBody';src:url('poppins.otf') format('opentype');font-weight:400;font-display:swap;}
 
 /* [CSS] */
 :root{
@@ -143,7 +146,7 @@ input[type="text"]::placeholder,textarea::placeholder{color:rgba(255,255,255,.38
 <!-- [HTML] -->
 <div class="app">
   <header class="appheader">
-    <img src="img/Norway.svg" alt="Norwegian flag">
+    <img src="Norway.svg" alt="Norwegian flag">
     <div><div class="brand">Norway Trip</div><div class="sub" id="hsub">Budget, Language and Culture Learning</div></div>
   </header>
 
